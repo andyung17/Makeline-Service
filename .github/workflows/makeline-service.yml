@@ -1,0 +1,54 @@
+# Save as: .github/workflows/makeline-service.yml
+
+name: makeline-service
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Makeline-Service/**"
+      - "Deployment Files/makeline-service.yaml"
+      - ".github/workflows/makeline-service.yml"
+  workflow_dispatch:
+
+env:
+  IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/makeline-service
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./Makeline-Service
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ github.sha }}
+            ${{ env.IMAGE }}:finalproject
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Connect to AKS
+        uses: azure/aks-set-context@v4
+        with:
+          resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
+          cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
+
+      - name: Deploy to AKS
+        run: |
+          kubectl apply -f "Deployment Files/makeline-service.yaml"
+          kubectl set image deployment/makeline-service makeline-service=${{ env.IMAGE }}:${{ github.sha }}
+          kubectl rollout status deployment/makeline-service --timeout=180s
