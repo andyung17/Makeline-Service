@@ -1,14 +1,10 @@
-# Save as: .github/workflows/makeline-service.yml
+# Save as: .github/workflows/makeline-service.yml  (in the makeline-service repo; manifest goes in k8s/makeline-service.yaml)
 
 name: makeline-service
 
 on:
   push:
     branches: [main]
-    paths:
-      - "Makeline-Service/**"
-      - "Deployment Files/makeline-service.yaml"
-      - ".github/workflows/makeline-service.yml"
   workflow_dispatch:
 
 env:
@@ -30,25 +26,20 @@ jobs:
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
-          context: ./Makeline-Service
+          context: .
           push: true
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:finalproject
 
-      - name: Log in to Azure
-        uses: azure/login@v2
+      - name: Set up kubectl context
+        uses: azure/k8s-set-context@v4
         with:
-          creds: ${{ secrets.AZURE_CREDENTIALS }}
-
-      - name: Connect to AKS
-        uses: azure/aks-set-context@v4
-        with:
-          resource-group: ${{ secrets.AKS_RESOURCE_GROUP }}
-          cluster-name: ${{ secrets.AKS_CLUSTER_NAME }}
+          method: kubeconfig
+          kubeconfig: ${{ secrets.KUBE_CONFIG }}
 
       - name: Deploy to AKS
         run: |
-          kubectl apply -f "Deployment Files/makeline-service.yaml"
+          kubectl apply -f k8s/makeline-service.yaml
           kubectl set image deployment/makeline-service makeline-service=${{ env.IMAGE }}:${{ github.sha }}
           kubectl rollout status deployment/makeline-service --timeout=180s

@@ -1,10 +1,16 @@
 package main
 
+import "time"
+
 type Order struct {
 	OrderID    string `json:"orderId"`
 	CustomerID string `json:"customerId"`
 	Items      []Item `json:"items"`
 	Status     Status `json:"status"`
+	// Timestamps used for analytics. Pointers + omitempty so older documents
+	// without these fields still decode and serialize cleanly.
+	PlacedAt    *time.Time `json:"placedAt,omitempty" bson:"placedat,omitempty"`
+	CompletedAt *time.Time `json:"completedAt,omitempty" bson:"completedat,omitempty"`
 }
 
 type Status int

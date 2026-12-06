@@ -195,5 +195,10 @@ func unmarshalOrderFromQueue(data []byte) (Order, error) {
 	// set the status to pending
 	order.Status = Pending
 
+	// record when makeline-service received the order (used for analytics)
+	placedAt := time.Now().UTC()
+	order.PlacedAt = &placedAt
+	order.CompletedAt = nil
+
 	return order, nil
 }

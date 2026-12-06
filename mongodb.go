@@ -130,11 +130,15 @@ func (r *MongoDBOrderRepo) UpdateOrder(order Order) error {
 
 	// Update the order
 	log.Printf("Updating order: %v", order)
+	set := bson.D{{Key: "status", Value: order.Status}}
+	if order.CompletedAt != nil {
+		set = append(set, bson.E{Key: "completedat", Value: *order.CompletedAt})
+	}
 	updateResult, err := r.db.UpdateMany(
 		ctx,
 		filter,
 		bson.D{
-			{Key: "$set", Value: bson.D{{Key: "status", Value: order.Status}}},
+			{Key: "$set", Value: set},
 		},
 	)
 	if err != nil {

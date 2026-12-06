@@ -1,0 +1,115 @@
+# Deployment for Makeline Service
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: makeline-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: makeline-service
+  template:
+    metadata:
+      labels:
+        app: makeline-service
+    spec:
+      nodeSelector:
+        "kubernetes.io/os": linux
+      containers:
+        - name: makeline-service
+          image: andyung123456789/makeline-service:finalproject
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3001
+          env:
+            - name: ORDER_QUEUE_URI
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: SB_URI
+            - name: ORDER_QUEUE_USERNAME
+              value: "listener"
+            - name: ORDER_QUEUE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: azure-secrets
+                  key: SB_LISTENER_KEY
+            - name: ORDER_QUEUE_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: ORDER_QUEUE_NAME
+            - name: ORDER_DB_API
+              value: "mongodb"
+            - name: ORDER_DB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: azure-secrets
+                  key: COSMOS_CONN_STRING
+            - name: ORDER_DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: ORDER_DB_NAME
+            - name: ORDER_DB_COLLECTION_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: ORDER_DB_COLLECTION_NAME
+            # Analytics events -> Event Hubs (optional: the service runs without them)
+            - name: EH_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: EH_HOST
+            - name: EH_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: EH_NAME
+            - name: EH_SENDER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: azure-secrets
+                  key: EH_SENDER_KEY
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 3001
+            failureThreshold: 10
+            periodSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3001
+            failureThreshold: 3
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3001
+            failureThreshold: 5
+            initialDelaySeconds: 3
+            periodSeconds: 3
+---
+# Service for Makeline Service
+apiVersion: v1
+kind: Service
+metadata:
+  name: makeline-service
+spec:
+  type: ClusterIP
+  ports:
+    - name: http
+      port: 3001
+      targetPort: 3001
+  selector:
+    app: makeline-service

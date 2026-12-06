@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"time"
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
@@ -33,6 +34,9 @@ func main() {
 		log.Printf("Failed to initialize database: %s", err)
 		os.Exit(1)
 	}
+
+	// Optional: Event Hubs producer for analytics events (disabled if not configured)
+	initEvents()
 
 	router := gin.Default()
 	router.Use(cors.Default())
@@ -80,6 +84,11 @@ func fetchOrders(c *gin.Context) {
 		log.Printf("Failed to save orders to database: %s", err)
 		c.AbortWithStatus(http.StatusInternalServerError)
 		return
+	}
+
+	// Announce each newly stored order to analytics (failures are logged, never fatal)
+	for _, o := range orders {
+		sendEvent(newPlacedEvent(o))
 	}
 
 	// Return the orders to be processed
@@ -154,11 +163,22 @@ func updateOrder(c *gin.Context) {
 		Status:     order.Status,
 	}
 
+	// Stamp the completion time once so the database and the analytics event agree
+	if sanitizedOrder.Status == Complete {
+		completedAt := time.Now().UTC()
+		sanitizedOrder.CompletedAt = &completedAt
+	}
+
 	err = client.repo.UpdateOrder(sanitizedOrder)
 	if err != nil {
 		log.Printf("Failed to update order status: %s", err)
 		c.AbortWithStatus(http.StatusInternalServerError)
 		return
+	}
+
+	// Announce completion to analytics (failures are logged, never fatal)
+	if sanitizedOrder.Status == Complete {
+		sendEvent(newCompletedEvent(sanitizedOrder))
 	}
 
 	c.SetAccepted("202")
